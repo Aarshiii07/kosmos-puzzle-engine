@@ -37,9 +37,9 @@ function initializeViewport() {
     }`));
   gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
     precision mediump float;
-    uniform vec3 color;
+    uniform vec3 color; uniform float opacity;
     varying float light;
-    void main() { gl_FragColor = vec4(color*light,1.0); }
+    void main() { gl_FragColor = vec4(color*light,opacity); }
   `));
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
@@ -56,7 +56,7 @@ function uploadPieces() {
   if (!gl) return;
   buffers.forEach(({buffer}) => gl.deleteBuffer(buffer));
   buffers = model.pieces.map(piece => {
-    const data = new Float32Array(piece.triangles.length * 18);
+    const data = new Float32Array(piece.triangles.length * 54);
     let offset = 0;
     for (const triangle of piece.triangles) {
       const [a,b,c] = triangle.map(i => piece.vertices[i]);
@@ -68,10 +68,17 @@ function uploadPieces() {
         offset += 6;
       }
     }
+    const solidSize = offset;
+    for (let i=0; i<solidSize; i+=18) {
+      for (const j of [0,6,6,12,12,0]) {
+        data.set(data.subarray(i+j,i+j+6),offset);
+        offset += 6;
+      }
+    }
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    return {buffer, count: data.length/6};
+    return {buffer, count: solidSize/6};
   });
 }
 
@@ -84,8 +91,14 @@ function draw() {
     canvas.height = height;
   }
   gl.viewport(0,0,width,height);
+  const ghost = el('view').value === 'ghost';
+  gl.depthMask(true);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (!model) return;
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthMask(!ghost);
+  gl.uniform1f(gl.getUniformLocation(program,'opacity'),ghost ? .32 : 1);
   const span = Math.max(...model.dimensions);
   const spread = Number(el('explode').value)/100;
   gl.uniform1f(uniforms.scale, 1.19*zoom/span);
@@ -102,7 +115,8 @@ function draw() {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.vertexAttribPointer(vertex,3,gl.FLOAT,false,24,0);
     gl.vertexAttribPointer(normal,3,gl.FLOAT,false,24,12);
-    gl.drawArrays(gl.TRIANGLES,0,count);
+    if (el('view').value === 'wire') gl.drawArrays(gl.LINES,count,count*2);
+    else gl.drawArrays(gl.TRIANGLES,0,count);
   });
 }
 
@@ -114,7 +128,10 @@ function selectPiece(index) {
 }
 
 function renderResult(result, label) {
+  if (model) URL.revokeObjectURL(model.download);
   model = result;
+
+  updateStats();
   uploadPieces();
   el('pieceList').replaceChildren(...model.pieces.map((piece,index) => {
     const button = document.createElement('button');
@@ -133,10 +150,11 @@ function renderResult(result, label) {
   link.href = model.download;
   link.inert = false;
   link.removeAttribute('aria-disabled');
+  showChecks(result);
   const target = Number(el('count').value);
   const count = model.pieces.length;
   status(`${label} · ${count} ${count === 1 ? 'piece' : 'pieces'}` +
-    (count < target ? `. ${target-count} cut regions were empty.` : ''));
+    (count < target ? `. ${target-count} cut regions were empty.` : '') + (model.disconnected ? ' Check disconnected shells in '+model.disconnected+' pieces.' : ''));
   selectPiece(-1);
 }
 
@@ -154,28 +172,90 @@ async function generate() {
   }
   if (source?.size > 20*1024*1024) return status('Model files must be 20 MB or smaller.', true);
   const label = source?.name || 'Kosmos sample';
-  const params = new URLSearchParams({ext, mode: el('mode').value, count: el('count').value,
-    height: el('height').value, seed: el('seed').disabled ? 0 : el('seed').value});
-  const controls = [...el('settings').querySelectorAll('input, select, button'), el('file'), el('sample')];
-  controls.forEach(control => control.disabled = true);
-  status(`Cutting ${label}…`);
+  const options = {file:source,mode:el('mode').value,joint:el('joint').value,repair:el('repair').checked};
+  for (const id of ['height','rotation','count','seed','axis','gap','width','depth','clearance']) options[id] = Number(el(id).value);
+  const controls = [...el('settings').querySelectorAll('input, select, button'),el('file'),el('sample')];
+  controls.forEach(control=>control.disabled=true);
+  status('Cutting '+label+'…');
+  el('export').inert = true;
+  el('export').setAttribute('aria-disabled','true');
+  let worker;
   try {
-    const response = await fetch('/generate?' + params, {method: 'POST', body: source});
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    renderResult(result, label);
+    worker = new Worker('/worker.js',{type:'module'});
+    const result = await new Promise((resolve,reject)=>{
+      worker.onmessage = event => resolve(event.data);
+      worker.onerror = () => reject(Error('Unable to load the cutting engine. Reload the page.'));
+      worker.postMessage(options);
+    });
+    if (result.error) throw Error(result.error);
+    result.download = URL.createObjectURL(new Blob([result.zip],{type:'application/zip'}));
+    renderResult(result,label);
   } catch (error) {
-    status(error.message, true);
+    status(error.message + (model ? ' Showing the previous preview.' : ''),true);
   } finally {
-    controls.forEach(control => control.disabled = false);
+    worker?.terminate();
+    controls.forEach(control=>control.disabled=false);
     updateSeed();
   }
 }
 
+function showChecks({checks,repair,joints,disconnected}) {
+  el('repairs').textContent = repair
+    ? [repair.welded+' vertices welded',repair.removed+' faces removed',repair.flipped+' faces reoriented',repair.holes+' holes closed'].join(' · ')
+    : '';
+  el('collision').textContent = checks.collisions.length
+    ? 'Overlap between pieces '+checks.collisions.map(pair=>pair.join(' and ')).join(', ')
+    : 'No solid overlap detected.'+(joints ? ' '+joints+' dovetails.' : '');
+  el('solve').textContent = checks.verified
+    ? 'Straight-slide assembly verified in the model.'
+    : disconnected ? 'Separate shells found. Assembly unverified.' : 'No verified path. Try another pattern or fewer pieces.';
+  el('solve').className = checks.verified ? 'pass' : 'warning';
+  el('guide').hidden = !checks.verified;
+  el('steps').replaceChildren(...checks.steps.map(({piece,from})=>{
+    const item=document.createElement('li');
+    item.textContent=from ? 'Slide '+piece+' from '+from : 'Place piece '+piece;
+    return item;
+  }));
+  if (checks.collisions.length) {
+    el('export').inert=true;
+    el('export').setAttribute('aria-disabled','true');
+  }
+}
+
+function updateStats() {
+  if (!model) return;
+  const mass = model.volume/1000*Number(el('material').value);
+  const triangles = model.pieces.reduce((n,p)=>n+p.triangles.length,0);
+  el('stats').textContent = triangles.toLocaleString()+' triangles · '+mass.toFixed(1)+' g if solid';
+}
+
+function dirty() {
+  el('export').inert = true;
+  el('export').setAttribute('aria-disabled','true');
+  status('Generate pieces to apply changes.');
+}
+
+el('settings').oninput = event => event.target.id === 'material' ? updateStats() : dirty();
+el('shuffle').onclick = () => {
+  el('seed').value = Math.floor(Math.random()*2147483647);
+  generate();
+};
+el('defaults').onclick = () => {
+  el('settings').reset();
+  updateSeed();
+  generate();
+};
+el('view').onchange = draw;
+
 function updateSeed() {
+  const active=el('joint').value==='dovetail';
+  el('jointSettings').hidden=!active;
+  for (const id of ['width','depth','clearance']) el(id).disabled=!active;
   const available = el('mode').value === 'voronoi';
   el('seedField').hidden = !available;
   el('seed').disabled = !available;
+  el('shuffle').hidden = !available;
+  el('axisField').hidden = el('mode').value !== 'layered';
 }
 
 function setSpread(value) {
@@ -194,6 +274,7 @@ function stopAnimation() {
 el('settings').onsubmit = event => { event.preventDefault(); generate(); };
 el('file').onchange = () => {
   if (!el('file').files.length) return;
+  dirty();
   file = el('file').files[0];
   el('filename').textContent = file.name;
   generate();
@@ -204,7 +285,14 @@ el('sample').onclick = () => {
   el('filename').textContent = 'Kosmos sample';
   generate();
 };
-el('mode').onchange = updateSeed;
+el('mode').onchange = () => {
+  if (el('mode').value!=='layered') el('joint').value='none';
+  updateSeed();
+};
+el('joint').onchange = () => {
+  if (el('joint').value==='dovetail') el('mode').value='layered';
+  updateSeed();
+};
 el('all').onclick = () => selectPiece(-1);
 el('reset').onclick = () => { yaw = -.55; pitch = -.28; zoom = 1; draw(); };
 el('explode').oninput = () => { stopAnimation(); setSpread(el('explode').value); };
@@ -256,4 +344,5 @@ canvas.onkeydown = event => {
 initializeViewport();
 if (!gl) el('viewport').parentElement.insertAdjacentHTML('beforeend','<p style="position:relative;padding:1rem">Enable WebGL to preview pieces.</p>');
 new ResizeObserver(draw).observe(canvas);
+updateSeed();
 generate();

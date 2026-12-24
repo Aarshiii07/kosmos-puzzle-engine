@@ -10,7 +10,7 @@
 <body>
 <header class="top">
   <div class="brand"><span class="mark" aria-hidden="true">◈</span><div>KOSMOS <small>STUDIOS</small><strong>Puzzle Engine</strong></div></div>
-  <a class="button export" id="export" aria-disabled="true" inert>↓ Export STL ZIP</a>
+  <a class="button export" download="kosmos-pieces.zip" id="export" aria-disabled="true" inert>Export STL ZIP</a>
 </header>
 <main>
   <aside class="settings">
@@ -21,19 +21,37 @@
       <p class="muted">STL, OBJ or GLB · 20 MB max</p>
     </section>
     <form id="settings">
+      <label class="repair"><input type="checkbox" id="repair" checked> Auto-repair imports</label>
       <h2>Cut settings</h2>
       <label>Cut pattern <select id="mode"><option value="voronoi">Voronoi</option><option value="grid">Grid</option><option value="layered">Layered</option></select></label>
       <div class="fields">
-        <label>Target pieces <input id="count" type="number" min="2" max="32" value="12" required></label>
+        <label>Target pieces <input id="count" type="number" min="2" max="64" value="12" required></label>
         <label>Height (mm) <input id="height" type="number" min="10" max="500" step="0.1" value="120" required></label>
       </div>
+      <label>Connector<select id="joint"><option value="none">None</option><option value="dovetail">Sliding dovetail · Layered</option></select></label>
+      <div id="jointSettings" hidden>
+        <p class="muted">A through-slot locks each layer across the seam. Slide along the indicated axis to assemble.</p>
+        <div class="fields">
+          <label>Width (mm)<input type="number" id="width" value="8" min="1" max="100" step=".1" required></label>
+          <label>Depth (mm)<input type="number" id="depth" value="3" min=".5" max="50" step=".1" required></label>
+        </div>
+        <label>Side clearance (mm)<input type="number" id="clearance" min=".01" max="2" step=".01" value=".25" required></label>
+      </div>
+      <label id="axisField" hidden>Layer axis<select id="axis"><option value="2">Z · Horizontal</option><option value="0">X · Vertical</option><option value="1">Y · Vertical</option></select></label>
       <label id="seedField">Random seed <input id="seed" type="number" min="0" max="2147483647" value="2468" required></label>
-      <button type="submit" class="generate" id="generate">Generate pieces <span>↗</span></button>
+      <button type="button" id="shuffle">Shuffle seed</button>
+      <details open><summary>Fit and orientation</summary>
+      <label>Gap between cuts (mm)<input id="gap" type="number" min="0" max="2" step=".01" value="0" required></label>
+      <label>Rotate around X<select id="rotation"><option>0</option><option>90</option><option>180</option><option>270</option></select></label>
+      <label>Material for solid mass estimate<select id="material"><option value="1.24">PLA</option><option value="1.27">PETG</option><option value="1.04">ABS</option></select></label>
+      </details>
+      <button type="button" id="defaults">Reset settings</button>
+      <button type="submit" class="generate" id="generate">Generate pieces</button>
       <p id="status" role="status" aria-live="polite"></p>
     </form>
   </aside>
   <section class="workbench" aria-label="3D preview">
-    <div class="viewhead"><h2>3D preview</h2><button id="reset" type="button">Reset camera</button></div>
+    <div class="viewhead"><h2>3D preview</h2><select id="view" aria-label="Display mode"><option value="solid">Piece colors</option><option value="wire">Wireframe</option><option value="ghost">Transparent</option></select><button id="reset" type="button">Reset camera</button></div>
     <div class="stage">
       <canvas id="viewport" aria-label="Interactive 3D model. Use arrow keys to orbit and plus or minus to zoom." tabindex="0"></canvas>
     </div>
@@ -46,7 +64,14 @@
   <aside class="pieces">
     <h2>Generated pieces <span id="total">0</span></h2>
     <p id="dimensions" class="muted">Dimensions appear after generation.</p>
-    <button type="button" id="all" aria-pressed="true">Show all pieces</button>
+    <p id="stats" class="muted"></p>
+    <section id="analysis" aria-live="polite">
+      <h2>Assembly checks</h2>
+      <p id="repairs"></p>
+      <p id="collision"></p>
+      <p id="solve"></p>
+      <details id="guide" hidden><summary>Assembly order</summary><ol id="steps"></ol></details>
+    </section><button type="button" id="all" aria-pressed="true">Show all pieces</button>
     <div id="pieceList"></div>
   </aside>
 </main>

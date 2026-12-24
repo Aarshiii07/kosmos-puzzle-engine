@@ -53,3 +53,29 @@ output{min-width:31px}
 @media(max-width:620px){main{grid-template-columns:1fr;padding:9px}.workbench{min-height:0}.stage{min-height:390px}.top{padding:0 12px}.controls{display:none}}
 
 [hidden]{display:none!important}
+
+body{font-size:16px}
+label,button,.button,.upload,.muted,#status,#filename{font-size:14px}
+summary{cursor:pointer;padding:13px 0;font-size:14px}
+#defaults,#shuffle{margin:0 0 10px;width:100%}
+#view{width:auto;margin:0}
+.viewhead{flex-wrap:wrap}
+.stage{min-height:440px}
+.workbench,.pieces{align-self:start;position:sticky;top:10px}
+.workbench{height:calc(100vh - 110px);min-height:570px}
+#pieceList{max-height:calc(100vh - 355px)}
+@media(max-width:950px){.pieces{position:static}.workbench{position:static}}
+@media(max-width:620px){.workbench{grid-row:1;height:auto}.stage{min-height:320px}.top{height:auto;padding:12px}.brand strong{font-size:16px}.mark{display:none}}
+
+.repair{display:flex;align-items:center;gap:6px;margin-bottom:16px}
+.repair input{accent-color:var(--accent)}
+#jointSettings p{margin-bottom:12px}
+#analysis{padding:16px 0 0;border:0;font-size:14px}
+#analysis h2{margin-bottom:6px}
+#analysis p{margin:6px 0}
+#analysis p:empty{display:none}
+#steps{margin:0;padding-left:24px;line-height:1.7;max-height:180px;overflow:auto}
+.pass{color:var(--accent)}
+.warning{color:#ffca94}
+.pieces{max-height:calc(100vh - 40px);overflow:auto}
+@media(max-width:950px){.pieces{max-height:none}}

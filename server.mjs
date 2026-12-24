@@ -12,7 +12,8 @@ const engine = fileURLToPath(new URL('./engine.py', import.meta.url));
 const downloads = new Map();
 const port = Number(process.env.KOSMOS_PORT || 4173);
 const assets = {'/':'index.html', '/app.js':'app.js', '/style.css':'style.css'};
-const types = {'html':'text/html', 'js':'text/javascript', 'css':'text/css'};
+for (const name of ['worker.js', 'cut.mjs', 'mechanics.mjs']) assets['/' + name] = name;
+const types = {wasm:'application/wasm', mjs:'text/javascript','html':'text/html', 'js':'text/javascript', 'css':'text/css'};
 let busy = false;
 
 createServer(async (req, res) => {
@@ -22,6 +23,14 @@ createServer(async (req, res) => {
   };
   const error = (status, message) => send(status, 'application/json', JSON.stringify({error: message}));
   const url = new URL(req.url, 'http://localhost');
+  if (req.method === 'GET' && /^\/vendor\/[a-zA-Z0-9.-]+\.(js|wasm|LICENSE)$/.test(url.pathname)) {
+    try {
+      const data = await readFile(new URL('./public' + url.pathname, import.meta.url));
+      return send(200, types[url.pathname.split('.').pop()] || 'text/plain', data);
+    } catch {
+      return error(404, 'Asset unavailable.');
+    }
+  }
   if (req.method === 'GET' && Object.hasOwn(assets, url.pathname)) {
     const file = assets[url.pathname];
     return send(200, types[file.split('.').pop()], await readFile(new URL('./public/' + file, import.meta.url)));
