@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kosmos Puzzle Engine</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true">◈</span><div>KOSMOS <small>STUDIOS</small><strong>Puzzle Engine</strong></div></div>
+  <a class="button export" id="export" aria-disabled="true" inert>↓ Export STL ZIP</a>
+</header>
+<main>
+  <aside class="settings">
+    <section>
+      <h2>Source model</h2>
+      <label class="upload">＋ Import model <input id="file" type="file" accept=".stl,.obj,.glb"></label>
+      <div class="file-info"><span id="filename">Kosmos sample</span><button id="sample" type="button">Use sample</button></div>
+      <p class="muted">STL, OBJ or GLB · 20 MB max</p>
+    </section>
+    <form id="settings">
+      <h2>Cut settings</h2>
+      <label>Cut pattern <select id="mode"><option value="voronoi">Voronoi</option><option value="grid">Grid</option><option value="layered">Layered</option></select></label>
+      <div class="fields">
+        <label>Target pieces <input id="count" type="number" min="2" max="32" value="12" required></label>
+        <label>Height (mm) <input id="height" type="number" min="10" max="500" step="0.1" value="120" required></label>
+      </div>
+      <label id="seedField">Random seed <input id="seed" type="number" min="0" max="2147483647" value="2468" required></label>
+      <button type="submit" class="generate" id="generate">Generate pieces <span>↗</span></button>
+      <p id="status" role="status" aria-live="polite"></p>
+    </form>
+  </aside>
+  <section class="workbench" aria-label="3D preview">
+    <div class="viewhead"><h2>3D preview</h2><button id="reset" type="button">Reset camera</button></div>
+    <div class="stage">
+      <canvas id="viewport" aria-label="Interactive 3D model. Use arrow keys to orbit and plus or minus to zoom." tabindex="0"></canvas>
+    </div>
+    <div class="viewfoot">
+      <label class="slider">Exploded view <input id="explode" type="range" min="0" max="100" value="28"><output id="amount">28%</output></label>
+      <button id="animate" type="button" aria-pressed="false">▶ Animate</button>
+      <span class="muted controls">Drag to orbit · Scroll to zoom</span>
+    </div>
+  </section>
+  <aside class="pieces">
+    <h2>Generated pieces <span id="total">0</span></h2>
+    <p id="dimensions" class="muted">Dimensions appear after generation.</p>
+    <button type="button" id="all" aria-pressed="true">Show all pieces</button>
+    <div id="pieceList"></div>
+  </aside>
+</main>
+</body>
+</html>
